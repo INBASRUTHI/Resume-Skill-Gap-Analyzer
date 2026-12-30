@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skill Gap Analyzer</title><link rel="stylesheet" href="/style.css"></head>
+<body><header><div><h1>Skill Gap Analyzer</h1><p>Career readiness dashboard</p></div></header>
+<main>
+<section><h2>1. Upload your resume</h2>
+<p>Upload a PDF, DOCX or TXT file (maximum 5 MB) to detect skills automatically.</p>
+<label for="resume">Resume file</label>
+<input id="resume" type="file" accept=".pdf,.docx,.txt">
+<button id="upload">Extract skills</button>
+<p id="upload-status" role="status"></p><div id="detected"></div>
+</section>
+<section><h2>2. Choose your target role</h2><label for="role">Job role</label>
+<select id="role"></select><p>Review the suggested levels or enter your own proficiency for each skill. A resume mention is not proof of proficiency.</p>
+<p class="hint">0 = None · 1 = Beginner · 2 = Basic · 3 = Intermediate · 4 = Advanced · 5 = Expert</p>
+<div id="skills"></div><button id="analyze">Analyze skill gap</button><p id="status" role="status"></p></section>
+<section id="results" hidden><h2>3. Analysis results</h2><div id="summary"></div><div id="roadmap"></div></section>
+<section><h2>4. Previous analyses</h2><button id="refresh" class="secondary">Refresh history</button><div id="history"></div></section>
+</main><script src="/script.js"></script></body></html>

@@ -1,0 +1,27 @@
+* { box-sizing:border-box }
+body { margin:0; font-family:system-ui,sans-serif; background:#f1f5f9; color:#17263b }
+header { background:#17345c; color:white; padding:24px }
+header div,main { max-width:900px; margin:auto }
+h1,h2,p { margin:0 0 12px }
+header p { color:#cbdcf2 }
+main { padding:20px }
+section { background:white; border:1px solid #dbe3ee; border-radius:14px; padding:24px; margin-bottom:20px }
+h2 { font-size:1.3rem; margin-bottom:18px }
+select,button { font:inherit; border-radius:8px; padding:10px 14px }
+select { border:1px solid #aab9cc; background:white; color:#17263b }
+#role { width:100%; margin:6px 0 16px }
+button { background:#2459b7; color:white; border:0; cursor:pointer; margin:10px 0 }
+button:disabled { opacity:.55; cursor:wait }
+.secondary { background:#e2e8f0; color:#17263b }
+.hint,.muted { color:#53657c; font-size:.9rem }
+.skill,.item { padding:14px 0; border-bottom:1px solid #e2e8f0 }
+.skill { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.skill select { max-width:48% }
+#status { color:#9b3027 }
+.track { height:12px; background:#e2e8f0; border-radius:10px; overflow:hidden; margin:12px 0 }
+.fill { height:100%; background:#2563eb }
+.score { font-size:2.4rem; font-weight:700; color:#2459b7 }
+a { color:#2459b7 }
+@media(max-width:500px) { main { padding:10px } section { padding:16px } }
+input[type=file] { display:block; max-width:100%; margin:12px 0; }
+#upload-status, #detected { overflow-wrap:anywhere; margin:8px 0; }
