@@ -8,7 +8,7 @@ DB = BASE / "database" / "skills.db"
 app = Flask(__name__, static_folder=str(BASE / "frontend"), static_url_path="")
 
 def connect():
-    db = sqlite3.connect(DB)
+    db = sqlite3.connect(DB, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     return db
@@ -25,6 +25,9 @@ def init_db():
           PRIMARY KEY(role_id, skill_id));
         CREATE TABLE IF NOT EXISTS analyses(id INTEGER PRIMARY KEY, role_id INTEGER REFERENCES roles(id),
           created TEXT NOT NULL, score REAL NOT NULL, details TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS analysis_meta(analysis_id INTEGER PRIMARY KEY REFERENCES analyses(id),
+          soft_skills TEXT NOT NULL DEFAULT '[]', resume_name TEXT NOT NULL DEFAULT '',
+          detected_count INTEGER);
         """)
         catalog = [
           ("HTML","https://developer.mozilla.org/en-US/docs/Web/HTML",8),
@@ -38,13 +41,27 @@ def init_db():
           ("Excel","https://support.microsoft.com/excel",12),
           ("Power BI","https://learn.microsoft.com/en-us/training/powerplatform/power-bi/",20),
           ("Statistics","https://www.khanacademy.org/math/statistics-probability",20),
-          ("Pandas","https://pandas.pydata.org/docs/getting_started/",18)
+          ("Pandas","https://pandas.pydata.org/docs/getting_started/",18),
+          ("Docker","https://docs.docker.com/get-started/",20),
+          ("Linux","https://linuxjourney.com/",25),
+          ("CI/CD","https://www.redhat.com/en/topics/devops/what-is-ci-cd",15),
+          ("AWS","https://docs.aws.amazon.com/",30),
+          ("Kubernetes","https://kubernetes.io/docs/tutorials/",30),
+          ("TypeScript","https://www.typescriptlang.org/docs/",20),
+          ("Node.js","https://nodejs.org/en/learn/getting-started/introduction-to-nodejs",25),
+          ("Testing","https://martinfowler.com/articles/practical-test-pyramid.html",20)
         ]
         db.executemany("INSERT OR IGNORE INTO skills(name,resource,hours) VALUES(?,?,?)",catalog)
         roles = {
           "Frontend Developer":{"HTML":4,"CSS":4,"JavaScript":4,"React":3,"Git":3},
           "Python Developer":{"Python":4,"SQL":3,"Flask":3,"Git":3},
-          "Data Analyst":{"Python":3,"SQL":4,"Excel":4,"Power BI":3,"Statistics":3,"Pandas":3}
+          "Data Analyst":{"Python":3,"SQL":4,"Excel":4,"Power BI":3,"Statistics":3,"Pandas":3},
+          "Full Stack Developer":{"HTML":4,"CSS":4,"JavaScript":4,"TypeScript":3,"React":3,"Node.js":3,"Git":3,"SQL":3},
+          "DevOps Engineer":{"Linux":4,"Git":4,"Docker":4,"Kubernetes":3,"CI/CD":4,"AWS":3,"Python":2},
+          "QA Engineer":{"JavaScript":3,"Python":3,"Git":3,"Testing":4,"SQL":3,"CI/CD":3},
+          "Data Engineer":{"Python":4,"SQL":4,"Pandas":3,"Linux":3,"Docker":3,"AWS":3,"Git":3},
+          "Cloud Engineer":{"Linux":4,"Docker":4,"Kubernetes":3,"AWS":4,"CI/CD":3,"Git":3},
+          "Machine Learning Engineer":{"Python":4,"SQL":3,"Pandas":4,"Statistics":4,"Docker":3,"Git":3}
         }
         for name, req in roles.items():
             db.execute("INSERT OR IGNORE INTO roles(name) VALUES(?)",(name,))
@@ -52,6 +69,8 @@ def init_db():
             for skill, level in req.items():
                 sid=db.execute("SELECT id FROM skills WHERE name=?",(skill,)).fetchone()[0]
                 db.execute("INSERT OR IGNORE INTO requirements VALUES(?,?,?)",(rid,sid,level))
+
+init_db()
 
 @app.get("/")
 def home():
@@ -93,19 +112,44 @@ def analyze():
         score=round(100*sum(min(d["current"],d["level"]) for d in details)/sum(d["level"] for d in details),1)
         details.sort(key=lambda d:(-d["priority"],-d["gap"],d["name"]))
         import json
+        raw_soft = data.get("soft_skills")
+        soft_skills = []
+        if isinstance(raw_soft, list):
+            seen = set()
+            for item in raw_soft[:30]:
+                if isinstance(item, str):
+                    clean = item.strip()[:40]
+                    if clean and clean not in seen:
+                        seen.add(clean)
+                        soft_skills.append(clean)
+        raw_name = data.get("resume_name")
+        resume_name = Path(raw_name).name[:120] if isinstance(raw_name, str) and raw_name.strip() else ""
+        raw_det = data.get("detected_count")
+        detected_count = raw_det if type(raw_det) is int and raw_det >= 0 else None
         created=datetime.now(timezone.utc).isoformat()
         cur=db.execute("INSERT INTO analyses(role_id,created,score,details) VALUES(?,?,?,?)",
           (role["id"],created,score,json.dumps(details)))
-        result={"id":cur.lastrowid,"role":role["name"],"created":created,"score":score,"details":details}
+        db.execute("INSERT INTO analysis_meta(analysis_id,soft_skills,resume_name,detected_count) VALUES(?,?,?,?)",
+          (cur.lastrowid,json.dumps(soft_skills),resume_name,detected_count))
+        result={"id":cur.lastrowid,"role_id":role["id"],"role":role["name"],"created":created,
+          "score":score,"details":details,"soft_skills":soft_skills,
+          "resume_name":resume_name,"detected_count":detected_count}
     return jsonify(result),201
 
 @app.get("/api/history")
 def history():
     import json
     with connect() as db:
-        rows=db.execute("""SELECT a.*,r.name AS role FROM analyses a
-          JOIN roles r ON r.id=a.role_id ORDER BY a.id DESC LIMIT 30""").fetchall()
-        return jsonify([{**dict(r),"details":json.loads(r["details"])} for r in rows])
+        rows=db.execute("""SELECT a.*,r.name AS role,
+          COALESCE(m.soft_skills,'[]') AS soft_skills,
+          COALESCE(m.resume_name,'') AS resume_name,
+          m.detected_count AS detected_count
+          FROM analyses a
+          JOIN roles r ON r.id=a.role_id
+          LEFT JOIN analysis_meta m ON m.analysis_id=a.id
+          ORDER BY a.id DESC LIMIT 30""").fetchall()
+        return jsonify([{**dict(r),"details":json.loads(r["details"]),
+          "soft_skills":json.loads(r["soft_skills"])} for r in rows])
 
 
 # Resume text is processed in memory; the original file is never saved.
@@ -123,7 +167,30 @@ ALIASES = {
     'SQL': ['sql', 'mysql', 'postgresql', 'sqlite'], 'Flask': ['flask'],
     'Git': ['git', 'github', 'gitlab'], 'Excel': ['excel', 'ms excel'],
     'Power BI': ['power bi', 'powerbi'], 'Statistics': ['statistics', 'statistical analysis'],
-    'Pandas': ['pandas']
+    'Pandas': ['pandas'],
+    'Docker': ['docker', 'dockerfile', 'docker compose', 'docker-compose'],
+    'Linux': ['linux', 'ubuntu', 'debian', 'bash', 'shell scripting'],
+    'CI/CD': ['ci/cd', 'cicd', 'continuous integration', 'continuous deployment', 'github actions', 'jenkins', 'gitlab ci'],
+    'AWS': ['aws', 'amazon web services'],
+    'Kubernetes': ['kubernetes', 'k8s'],
+    'TypeScript': ['typescript'],
+    'Node.js': ['node.js', 'nodejs', 'node js', 'express.js', 'expressjs'],
+    'Testing': ['testing', 'unit testing', 'pytest', 'jest', 'selenium', 'cypress', 'playwright']
+}
+
+SOFT_SKILL_ALIASES = {
+    'Communication': ['communication', 'communicating', 'verbal', 'written communication'],
+    'Teamwork': ['teamwork', 'team player', 'collaborative', 'collaboration', 'cross-functional'],
+    'Leadership': ['leadership', 'team lead', 'led a team', 'mentored', 'managed a team'],
+    'Problem Solving': ['problem solving', 'problem-solving', 'troubleshooting', 'debugging'],
+    'Time Management': ['time management', 'prioritization', 'deadlines', 'multitasking'],
+    'Critical Thinking': ['critical thinking', 'decision making', 'decision-making'],
+    'Adaptability': ['adaptability', 'adaptable', 'fast learner', 'quick learner', 'flexibility'],
+    'Project Management': ['project management', 'stakeholder', 'roadmap', 'planning'],
+    'Agile / Scrum': ['agile', 'scrum', 'kanban', 'sprint'],
+    'Analytical Thinking': ['analytical', 'data-driven', 'analysis'],
+    'Presentation': ['presentation', 'presentations', 'public speaking', 'demonstrated'],
+    'Mentoring': ['mentoring', 'coaching', 'onboarding', 'training']
 }
 
 def extract_text(filename, content):
@@ -162,15 +229,29 @@ def resume():
         return jsonify(error='Use a PDF, DOCX or TXT resume.'), 400
     try:
         text = extract_text(file.filename, file.read())
+    except ImportError:
+        return jsonify(error='PDF parser (pypdf) is not installed in this environment. Install pypdf or upload DOCX/TXT.'), 500
     except Exception:
         return jsonify(error='Could not read this file. Use a valid, unprotected PDF, DOCX or UTF-8 TXT.'), 400
     if not text.strip():
         return jsonify(error='No text found. Scanned PDFs need OCR first; upload a text-based file.'), 400
-    detected = []
-    for skill, aliases in ALIASES.items():
-        if any(re.search(r'(?<![\w])' + re.escape(a) + r'(?![\w])', text, re.I) for a in aliases):
-            detected.append(skill)
-    return jsonify(detected=detected, message='Skills inferred from keywords. Review all levels before analysis.')
+    def match_aliases(mapping):
+        found = []
+        for skill, aliases in mapping.items():
+            if any(re.search(r'(?<![\w])' + re.escape(a) + r'(?![\w])', text, re.I) for a in aliases):
+                found.append(skill)
+        return found
+    detected = match_aliases(ALIASES)
+    soft_skills = match_aliases(SOFT_SKILL_ALIASES)
+    ext = Path(file.filename).suffix.lower()
+    return jsonify(
+        detected=detected,
+        soft_skills=soft_skills,
+        word_count=len(text.split()),
+        file_name=Path(file.filename).name,
+        file_type=ext.lstrip('.').upper(),
+        message='Skills inferred from keywords. Review all levels before analysis.'
+    )
 
 if __name__ == "__main__":
     init_db()

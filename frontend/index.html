@@ -1,19 +1,678 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Skill Gap Analyzer</title><link rel="stylesheet" href="/style.css"></head>
-<body><header><div><h1>Skill Gap Analyzer</h1><p>Career readiness dashboard</p></div></header>
-<main>
-<section><h2>1. Upload your resume</h2>
-<p>Upload a PDF, DOCX or TXT file (maximum 5 MB) to detect skills automatically.</p>
-<label for="resume">Resume file</label>
-<input id="resume" type="file" accept=".pdf,.docx,.txt">
-<button id="upload">Extract skills</button>
-<p id="upload-status" role="status"></p><div id="detected"></div>
-</section>
-<section><h2>2. Choose your target role</h2><label for="role">Job role</label>
-<select id="role"></select><p>Review the suggested levels or enter your own proficiency for each skill. A resume mention is not proof of proficiency.</p>
-<p class="hint">0 = None · 1 = Beginner · 2 = Basic · 3 = Intermediate · 4 = Advanced · 5 = Expert</p>
-<div id="skills"></div><button id="analyze">Analyze skill gap</button><p id="status" role="status"></p></section>
-<section id="results" hidden><h2>3. Analysis results</h2><div id="summary"></div><div id="roadmap"></div></section>
-<section><h2>4. Previous analyses</h2><button id="refresh" class="secondary">Refresh history</button><div id="history"></div></section>
-</main><script src="/script.js"></script></body></html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Analyze your resume against target tech roles, visualize skill gaps, and build a prioritized learning roadmap.">
+  <title>SkillGap Analyzer — Career Intelligence Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231d4ed8'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M9 21l5-5 4 3 5-8' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='23' cy='11' r='2' fill='white'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('sga-theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <a href="#dashboard" class="brand-link" data-nav="dashboard">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+              <path d="M6 22l6.5-6.5 5 3.5L26 9" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M20.5 9H26v5.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>SkillGap</strong>
+            <small>Analyzer</small>
+          </span>
+        </a>
+        <button id="sidebar-close" class="icon-btn sidebar-close" type="button" aria-label="Close navigation">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <p class="nav-label">Workspace</p>
+        <button class="nav-item active" type="button" data-nav="dashboard">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="upload">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Upload Resume</span>
+          <span id="nav-badge-detected" class="nav-badge" hidden>0</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="assessment">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Skill Assessment</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="report">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Analysis Report</span>
+          <span id="nav-badge-score" class="nav-badge nav-badge-accent" hidden></span>
+        </button>
+        <button class="nav-item" type="button" data-nav="history">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          <span>History</span>
+          <span id="nav-badge-history" class="nav-badge" hidden>0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-pill" id="backend-status">
+          <span class="status-dot"></span>
+          <span>Connecting API…</span>
+        </div>
+        <div class="privacy-card">
+          <div class="privacy-title">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Privacy-first scanning</span>
+          </div>
+          <p>Resumes are parsed in memory and never stored on disk.</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="app-main">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menu-toggle" class="icon-btn menu-toggle" type="button" aria-label="Open navigation">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="topbar-heading">
+            <span class="topbar-crumb" id="topbar-crumb">Workspace / Overview</span>
+            <h1 id="topbar-title">Dashboard</h1>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span id="topbar-role-pill" class="role-chip" hidden></span>
+          <button id="theme-toggle" class="icon-btn theme-btn" type="button" aria-label="Toggle dark mode" title="Toggle theme">
+            <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button class="btn btn-primary btn-sm" type="button" data-nav="upload">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Scan Resume</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Global error banner -->
+        <div id="global-alert" class="alert alert-danger" role="alert" hidden></div>
+
+        <!-- ========== VIEW 1: DASHBOARD ========== -->
+        <section id="view-dashboard" class="view active" aria-labelledby="hero-title">
+          <div class="hero-card">
+            <div class="hero-content">
+              <span class="hero-eyebrow">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <span>Career Readiness Workspace</span>
+              </span>
+              <h2 id="hero-title">Close the gap between your resume and your target role</h2>
+              <p id="hero-subtitle">Upload a PDF, DOCX, or TXT resume to detect technical and soft skills, benchmark against real role matrices, and generate a prioritized learning roadmap.</p>
+              <div class="hero-actions">
+                <button class="btn btn-light" type="button" data-nav="upload">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <span>Upload Resume</span>
+                </button>
+                <button class="btn btn-ghost-light" type="button" data-nav="assessment">
+                  <span>Start Skill Assessment</span>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+              <div class="hero-stat-glass">
+                <span class="hero-glass-label">Roles Cataloged</span>
+                <strong id="hero-roles-count">—</strong>
+              </div>
+              <div class="hero-stat-glass">
+                <span class="hero-glass-label">Skills Tracked</span>
+                <strong id="hero-skills-count">—</strong>
+              </div>
+              <div class="hero-stat-glass">
+                <span class="hero-glass-label">Saved Reports</span>
+                <strong id="hero-analyses-count">—</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- KPI Grid -->
+          <div class="kpi-grid" aria-label="Skills analysis summary">
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Total Skills Detected</span>
+                <span class="kpi-icon kpi-blue">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                </span>
+              </div>
+              <div class="kpi-value" id="kpi-detected">—</div>
+              <p class="kpi-meta" id="kpi-detected-meta">Upload a resume to scan skills</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Matching Skills</span>
+                <span class="kpi-icon kpi-emerald">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                </span>
+              </div>
+              <div class="kpi-value" id="kpi-matching">—</div>
+              <p class="kpi-meta" id="kpi-matching-meta">Run an analysis to calculate</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Missing / Gap Skills</span>
+                <span class="kpi-icon kpi-rose">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </span>
+              </div>
+              <div class="kpi-value" id="kpi-missing">—</div>
+              <p class="kpi-meta" id="kpi-missing-meta">Skills below target proficiency</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Resume Score</span>
+                <span class="kpi-icon kpi-indigo">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                </span>
+              </div>
+              <div class="kpi-value" id="kpi-score">—</div>
+              <p class="kpi-meta" id="kpi-score-meta">Role readiness match score</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Skill Gap %</span>
+                <span class="kpi-icon kpi-amber">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                </span>
+              </div>
+              <div class="kpi-value" id="kpi-gap-pct">—</div>
+              <p class="kpi-meta" id="kpi-gap-meta">Remaining proficiency gap</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Est. Study Hours</span>
+                <span class="kpi-icon kpi-cyan">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                </span>
+              </div>
+              <div class="kpi-value" id="kpi-hours">—</div>
+              <p class="kpi-meta" id="kpi-hours-meta">To reach target role levels</p>
+            </article>
+          </div>
+
+          <!-- Dashboard 2-col main -->
+          <div class="grid-2">
+            <!-- Quick Upload Card -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Quick Resume Scan</h3>
+                  <p class="card-sub">Drop your PDF, DOCX, or TXT resume (max 5 MB)</p>
+                </div>
+                <button class="btn btn-subtle btn-sm" type="button" data-nav="upload">Full view</button>
+              </div>
+              <div id="dash-dropzone" class="dropzone dropzone-compact" tabindex="0" role="button" aria-label="Upload resume file">
+                <input id="dash-resume-input" type="file" accept=".pdf,.docx,.txt" hidden>
+                <div class="dropzone-icon">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6M9 15l3-3 3 3"/></svg>
+                </div>
+                <p class="dropzone-title">Drag &amp; drop your resume here</p>
+                <p class="dropzone-hint">or <span class="link-text">browse files</span> · PDF, DOCX, TXT up to 5 MB</p>
+              </div>
+              <div id="dash-upload-progress" class="upload-progress" hidden></div>
+              <div id="dash-detected-preview" class="detected-preview" hidden></div>
+            </div>
+
+            <!-- Latest Analysis Snapshot Card -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Readiness Snapshot</h3>
+                  <p class="card-sub" id="dash-snapshot-sub">Latest saved skill gap report</p>
+                </div>
+                <button class="btn btn-subtle btn-sm" type="button" data-nav="report" id="dash-open-report" hidden>Open report</button>
+              </div>
+              <div id="dash-snapshot-body"></div>
+            </div>
+          </div>
+
+          <!-- Recent History Card -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Recent Analysis History</h3>
+                <p class="card-sub">Click any entry to inspect its full report and roadmap</p>
+              </div>
+              <div class="header-actions">
+                <button class="btn btn-subtle btn-sm" type="button" id="dash-refresh">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  <span>Refresh</span>
+                </button>
+                <button class="btn btn-subtle btn-sm" type="button" data-nav="history">View all</button>
+              </div>
+            </div>
+            <div id="dash-history"></div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 2: UPLOAD RESUME ========== -->
+        <section id="view-upload" class="view" hidden aria-labelledby="upload-view-title">
+          <div class="section-intro">
+            <div>
+              <h2 id="upload-view-title">Upload &amp; Parse Your Resume</h2>
+              <p>Extract technical skills and soft skills directly from your document. Everything runs in memory — your file is never saved.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div id="upload-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drag and drop or click to select a resume file">
+              <input id="resume" type="file" accept=".pdf,.docx,.txt" hidden>
+              <div class="dropzone-icon dropzone-icon-lg">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <p class="dropzone-title">Drop your resume here, or click to browse</p>
+              <p class="dropzone-hint">Supports text-based PDF, DOCX, and UTF-8 TXT · Maximum 5 MB</p>
+              <div class="format-badges">
+                <span class="format-badge">PDF</span>
+                <span class="format-badge">DOCX</span>
+                <span class="format-badge">TXT</span>
+              </div>
+            </div>
+
+            <!-- Selected file info card -->
+            <div id="file-info-card" class="file-card" hidden>
+              <div class="file-icon" id="file-ext-badge">PDF</div>
+              <div class="file-meta">
+                <strong id="file-name">resume.pdf</strong>
+                <span id="file-details" class="muted">0 KB</span>
+              </div>
+              <div class="file-actions">
+                <button id="upload-btn" class="btn btn-primary btn-sm" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <span>Extract Skills</span>
+                </button>
+                <button id="file-remove-btn" class="icon-btn" type="button" aria-label="Remove file" title="Remove file">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Progress bar -->
+            <div id="upload-progress-wrap" class="progress-wrap" hidden>
+              <div class="progress-label-row">
+                <span id="upload-progress-label">Uploading resume…</span>
+                <strong id="upload-progress-pct">0%</strong>
+              </div>
+              <div class="progress-track">
+                <div id="upload-progress-bar" class="progress-fill progress-fill-animated" style="width:0%"></div>
+              </div>
+            </div>
+
+            <!-- Validation / Status feedback -->
+            <div id="upload-status" class="status-banner" role="status" hidden></div>
+          </div>
+
+          <!-- Extracted Skills Results -->
+          <div id="extracted-panel" class="grid-2" hidden>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Technical Skills Detected</h3>
+                  <p class="card-sub">Matched against the target-role skill catalog</p>
+                </div>
+                <span id="detected-tech-count" class="count-pill">0</span>
+              </div>
+              <div id="detected" class="chip-cloud"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Soft Skills Detected</h3>
+                  <p class="card-sub">Workplace competencies referenced in your resume</p>
+                </div>
+                <span id="detected-soft-count" class="count-pill count-pill-indigo">0</span>
+              </div>
+              <div id="detected-soft" class="chip-cloud"></div>
+            </div>
+          </div>
+
+          <div id="upload-next-cta" class="cta-strip" hidden>
+            <div>
+              <strong id="upload-next-summary">Resume parsed successfully</strong>
+              <p class="muted" id="upload-next-meta">Detected skills start at level 1. Choose a target role to review and refine your ratings.</p>
+            </div>
+            <button class="btn btn-primary" type="button" data-nav="assessment">
+              <span>Continue to Skill Assessment</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </div>
+
+          <div class="info-callout">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            <p>Keyword extraction scans your document text for known technical and soft-skill terms. A mention is not proof of proficiency — please verify your levels in the next step. Scanned image PDFs require OCR before uploading.</p>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 3: SKILL ASSESSMENT ========== -->
+        <section id="view-assessment" class="view" hidden aria-labelledby="assessment-view-title">
+          <div class="section-intro">
+            <div>
+              <h2 id="assessment-view-title">Target Role &amp; Skill Matrix</h2>
+              <p>Select your target role and rate your true proficiency from 0 (None) to 5 (Expert). Resume-detected skills are pre-filled at level 1.</p>
+            </div>
+            <div class="intro-actions">
+              <button id="reset-levels-btn" class="btn btn-subtle btn-sm" type="button">Reset to detected</button>
+            </div>
+          </div>
+
+          <!-- Role cards grid + fallback select -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>1. Choose Your Target Role</h3>
+                <p class="card-sub">Compare your detected skills across available career paths</p>
+              </div>
+              <div class="select-wrap">
+                <label class="sr-only" for="role">Target job role</label>
+                <select id="role" class="select-input"></select>
+              </div>
+            </div>
+            <div id="role-cards" class="role-grid"></div>
+          </div>
+
+          <!-- Skill Ratings Matrix -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 id="matrix-role-title">2. Rate Your Current Proficiency</h3>
+                <p class="card-sub">0 = None · 1 = Beginner · 2 = Basic · 3 = Intermediate · 4 = Advanced · 5 = Expert</p>
+              </div>
+              <div class="live-preview-pill">
+                <span class="muted">Live estimate</span>
+                <strong id="live-score-preview">0%</strong>
+              </div>
+            </div>
+
+            <div class="scale-legend" aria-hidden="true">
+              <span><strong>0</strong> None</span>
+              <span><strong>1</strong> Beginner</span>
+              <span><strong>2</strong> Basic</span>
+              <span><strong>3</strong> Intermediate</span>
+              <span><strong>4</strong> Advanced</span>
+              <span><strong>5</strong> Expert</span>
+            </div>
+
+            <div id="skills" class="skill-matrix"></div>
+
+            <div class="matrix-footer">
+              <div id="status" class="status-inline" role="status"></div>
+              <button id="analyze" class="btn btn-primary btn-lg" type="button">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                <span>Analyze Skill Gap</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 4: ANALYSIS REPORT ========== -->
+        <section id="view-report" class="view" hidden aria-labelledby="report-view-title">
+          <div id="report-empty" class="card empty-state-card">
+            <div class="empty-illustration" aria-hidden="true">
+              <svg viewBox="0 0 80 80" width="68" height="68" fill="none">
+                <rect x="14" y="10" width="52" height="60" rx="8" stroke="currentColor" stroke-width="2.5" opacity=".35"/>
+                <rect x="24" y="42" width="8" height="16" rx="2" fill="currentColor" opacity=".35"/>
+                <rect x="36" y="32" width="8" height="26" rx="2" fill="currentColor" opacity=".6"/>
+                <rect x="48" y="22" width="8" height="36" rx="2" fill="#2563eb"/>
+              </svg>
+            </div>
+            <h3>No analysis report loaded yet</h3>
+            <p>Upload a resume or complete a skill assessment to generate a detailed gap analysis report with visual charts and a learning roadmap.</p>
+            <div class="empty-actions">
+              <button class="btn btn-primary" type="button" data-nav="upload">Upload Resume</button>
+              <button class="btn btn-subtle" type="button" data-nav="assessment">Start Assessment</button>
+            </div>
+          </div>
+
+          <div id="report-content" hidden>
+            <!-- Report Header -->
+            <div class="report-banner card">
+              <div class="report-banner-left">
+                <div class="report-eyebrow-row">
+                  <span id="report-tier-badge" class="tier-badge">Developing</span>
+                  <span id="report-date" class="muted"></span>
+                  <span id="report-source" class="source-pill" hidden></span>
+                </div>
+                <h2 id="report-view-title">—</h2>
+                <p id="report-summary-line" class="muted"></p>
+              </div>
+              <div class="report-banner-actions no-print">
+                <button class="btn btn-subtle btn-sm" type="button" id="report-reanalyze">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  <span>Adjust Skills</span>
+                </button>
+                <button class="btn btn-primary btn-sm" type="button" id="report-print">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                  <span>Export / Print</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Score & Summary Strip -->
+            <div class="report-score-grid">
+              <div class="card gauge-card">
+                <div id="report-gauge" class="gauge-wrap"></div>
+                <div class="gauge-caption">
+                  <strong>Job-Role Match</strong>
+                  <span class="muted">Weighted against target proficiency</span>
+                </div>
+              </div>
+
+              <div class="report-mini-stats">
+                <div class="mini-stat card">
+                  <span class="kpi-label">Resume Score</span>
+                  <strong id="rep-score">—</strong>
+                  <div class="mini-bar"><div id="rep-score-bar" class="mini-bar-fill fill-blue"></div></div>
+                </div>
+                <div class="mini-stat card">
+                  <span class="kpi-label">Skill Gap</span>
+                  <strong id="rep-gap-pct">—</strong>
+                  <div class="mini-bar"><div id="rep-gap-bar" class="mini-bar-fill fill-rose"></div></div>
+                </div>
+                <div class="mini-stat card">
+                  <span class="kpi-label">Matched Skills</span>
+                  <strong id="rep-matched">—</strong>
+                  <span class="muted" id="rep-matched-sub">At or above target</span>
+                </div>
+                <div class="mini-stat card">
+                  <span class="kpi-label">Missing / Gap Skills</span>
+                  <strong id="rep-missing">—</strong>
+                  <span class="muted" id="rep-hours-sub">0 est. study hours</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Visual Charts Row -->
+            <div class="grid-charts">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Proficiency Comparison</h3>
+                    <p class="card-sub">Current skill level vs. target role expectation (0–5)</p>
+                  </div>
+                  <div class="chart-legend">
+                    <span><i class="legend-dot dot-current"></i>Current</span>
+                    <span><i class="legend-dot dot-target"></i>Target</span>
+                  </div>
+                </div>
+                <div id="chart-proficiency" class="chart-area"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Skill Coverage</h3>
+                    <p class="card-sub">Breakdown by readiness status</p>
+                  </div>
+                </div>
+                <div id="chart-donut" class="chart-area donut-area"></div>
+              </div>
+            </div>
+
+            <!-- Technical vs Soft Skills -->
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Technical Skills</h3>
+                    <p class="card-sub">Role requirements matched and missing</p>
+                  </div>
+                  <span id="rep-tech-pill" class="count-pill">0</span>
+                </div>
+                <div class="skill-group-block">
+                  <h4 class="group-heading group-matched">Matched Skills</h4>
+                  <div id="rep-tech-matched" class="chip-cloud"></div>
+                </div>
+                <div class="skill-group-block">
+                  <h4 class="group-heading group-missing">Missing / Below Target</h4>
+                  <div id="rep-tech-missing" class="chip-cloud"></div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Soft Skills</h3>
+                    <p class="card-sub">Detected workplace &amp; collaboration competencies</p>
+                  </div>
+                  <span id="rep-soft-pill" class="count-pill count-pill-indigo">0</span>
+                </div>
+                <div id="rep-soft-body"></div>
+              </div>
+            </div>
+
+            <!-- Skill Comparison Cards -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Skill Comparison Cards</h3>
+                  <p class="card-sub">Detailed proficiency bars for every required skill</p>
+                </div>
+                <div class="filter-tabs no-print" role="tablist" aria-label="Filter skills">
+                  <button class="filter-tab active" type="button" data-filter="all">All</button>
+                  <button class="filter-tab" type="button" data-filter="gap">Needs Work</button>
+                  <button class="filter-tab" type="button" data-filter="missing">Not Started</button>
+                  <button class="filter-tab" type="button" data-filter="matched">Matched</button>
+                </div>
+              </div>
+              <div id="report-skill-cards" class="comparison-grid"></div>
+            </div>
+
+            <!-- Priority Learning Roadmap + Personalized Recommendations -->
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Priority Learning Roadmap</h3>
+                    <p class="card-sub">Ordered by relative proficiency gap</p>
+                  </div>
+                  <span id="roadmap-total-hours" class="count-pill count-pill-amber">0 hrs</span>
+                </div>
+                <div id="roadmap" class="roadmap-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Personalized Recommendations</h3>
+                    <p class="card-sub">Actionable improvements based on your results</p>
+                  </div>
+                </div>
+                <div id="recommendations" class="rec-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 5: HISTORY ========== -->
+        <section id="view-history" class="view" hidden aria-labelledby="history-view-title">
+          <div class="section-intro">
+            <div>
+              <h2 id="history-view-title">Analysis History</h2>
+              <p>Review saved skill gap evaluations and track your readiness progress over time.</p>
+            </div>
+            <div class="intro-actions">
+              <button id="refresh" class="btn btn-subtle btn-sm" type="button">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Score Trend Chart -->
+          <div id="trend-card" class="card" hidden>
+            <div class="card-header">
+              <div>
+                <h3>Readiness Score Trend</h3>
+                <p class="card-sub">Chronological progression across your saved analyses</p>
+              </div>
+            </div>
+            <div id="chart-trend" class="chart-area"></div>
+          </div>
+
+          <!-- History Filter & Table -->
+          <div class="card">
+            <div class="history-toolbar">
+              <div class="search-box">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="history-search" type="search" placeholder="Search by role or resume…" aria-label="Search history">
+              </div>
+              <select id="history-role-filter" class="select-input select-sm" aria-label="Filter by role">
+                <option value="">All roles</option>
+              </select>
+            </div>
+            <div id="history"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="loading-overlay" hidden aria-live="polite">
+    <div class="loader-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <strong id="loading-title">Analyzing skill gap…</strong>
+      <span id="loading-sub" class="muted">Calculating role match and building your roadmap</span>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/script.js"></script>
+</body>
+</html>
